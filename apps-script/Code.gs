@@ -126,14 +126,21 @@ function callGeminiVision({ apiKey, model, mimeType, imageBase64, categories, ap
     ':generateContent?key=' +
     encodeURIComponent(apiKey);
 
+  const now = new Date();
+  const todayKey = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM-dd');
+  const weekdayMap = ['日', '一', '二', '三', '四', '五', '六'];
+  const todayWeekday = weekdayMap[Number(Utilities.formatDate(now, 'Asia/Taipei', 'u')) % 7];
+
   const prompt = [
     '你是銀行 App 輿情監測助手。請辨識這張 ' + platform + ' / ' + appName + ' 商店評論截圖中的所有使用者評論。',
+    '今天台灣時間（UTC+8）是：' + todayKey + '（週' + todayWeekday + '）。',
     '規則：',
     '1. 若一張圖包含多則評論，請逐則輸出。若沒有評論則回傳空陣列 []。',
-    '2. postedAt 請盡量轉成 YYYY-MM-DD HH:mm 或 YYYY-MM-DD（台灣時間 UTC+8）；若截圖只有相對時間（如「今天」「2 小時前」「昨天」）請依今日台灣日期合理換算，無法辨識則留空。',
-    '3. category 必須嚴格從以下清單中挑選最符合的一項，不可自創名稱：' + categories.join('、') + '。',
-    '4. 若留言內容提及「金管會」「銀行局」「主管機關」，isSpecial 設為 true。',
-    '5. 若評論明顯屬於無意義內容或純稱讚且分類清單內有「不列入」開頭的選項，請選該選項。',
+    '2. postedAt 請盡量轉成 YYYY-MM-DD HH:mm 或 YYYY-MM-DD（台灣時間 UTC+8）；若截圖只有相對日期（如「今天」「昨天」或星期如「週五」），請以今天 ' + todayKey + '（週' + todayWeekday + '）推算最近的日期，無法辨識則留空。',
+    '3. comment 請包含評論標題與內文（若兩者皆有，以「標題：內文」合併）。',
+    '4. category 必須嚴格從以下清單中挑選最符合的一項，不可自創名稱：' + categories.join('、') + '。',
+    '5. 若留言內容提及「金管會」「銀行局」「主管機關」，isSpecial 設為 true。',
+    '6. 若評論明顯屬於無意義內容或純稱讚且分類清單內有「不列入」開頭的選項，請選該選項。',
   ].join('\n');
 
   const body = {

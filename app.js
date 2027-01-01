@@ -1286,6 +1286,7 @@
     let totalAdded = 0;
     let totalSkipped = 0;
     let failedCount = 0;
+    let lastError = '';
 
     try {
       for (let i = 0; i < state.uploadFiles.length; i++) {
@@ -1304,7 +1305,14 @@
               imageBase64: base64,
             }),
           });
-          const data = await resp.json();
+          const rawText = await resp.text();
+          let data = null;
+          try {
+            data = JSON.parse(rawText);
+          } catch (_) {
+            const snippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+            throw new Error(`Apps Script 未回傳 JSON（HTTP ${resp.status}）：${snippet || '請確認部署存取權設為「所有人」'}`);
+          }
           if (!data || !data.ok) {
             throw new Error((data && data.error) || `HTTP ${resp.status}`);
           }
@@ -1312,13 +1320,16 @@
           totalSkipped += Number(data.skipped || 0);
         } catch (err) {
           failedCount++;
+          lastError = String((err && err.message) || err);
           console.error('Upload error:', err);
         }
       }
 
-      const summary = `完成：新增 ${totalAdded} 筆、略過重複 ${totalSkipped} 筆` + (failedCount ? `、失敗 ${failedCount} 張` : '');
+      const summary =
+        `完成：新增 ${totalAdded} 筆、略過重複 ${totalSkipped} 筆` +
+        (failedCount ? `、失敗 ${failedCount} 張（${lastError}）` : '');
       setUploadStatus(summary, failedCount ? 'error' : 'ok');
-      showToast(summary);
+      showToast(failedCount ? `失敗 ${failedCount} 張` : summary);
 
       if (failedCount === 0) {
         revokeUploadUrls();
