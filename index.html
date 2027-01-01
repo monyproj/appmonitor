@@ -17,19 +17,19 @@
     <!-- Header / 主標 -->
     <header class="app-header">
       <div class="header-left">
-        <h1 class="app-title">雙平台監控</h1>
+        <div class="header-title-row">
+          <h1 class="app-title">雙平台監控</h1>
+          <a
+            class="sheet-link"
+            href="https://docs.google.com/spreadsheets/d/1sZslS9WHRnNcm5kOkH54eYqVjM9gPbUx33UPV-0RSr4/edit?usp=sharing"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="開啟 Google 試算表"
+          >
+            試算表 ↗
+          </a>
+        </div>
         <span class="sync-badge" id="syncStatus" title="資料來源：新新併輿情監測 / 評論明細">載入中…</span>
-      </div>
-      <div class="header-right">
-        <a
-          class="sheet-link"
-          href="https://docs.google.com/spreadsheets/d/1sZslS9WHRnNcm5kOkH54eYqVjM9gPbUx33UPV-0RSr4/edit?usp=sharing"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="開啟 Google 試算表"
-        >
-          試算表 ↗
-        </a>
       </div>
     </header>
 
@@ -116,7 +116,7 @@
       <div class="section-head">
         <div class="section-title-group">
           <h2 id="reportHeading" class="section-title">回報區<span class="section-title-sub">(問題類型/ios則數/安卓則數)</span></h2>
-          <span class="section-note">時間為試算表內最新一筆留言時間</span>
+          <span class="section-note">回報時間為開啟/重新整理網頁時間（台灣時間 UTC+8）</span>
         </div>
         <div class="action-group">
           <button type="button" id="refreshBtn" class="btn btn-secondary" aria-label="重新整理抓取 Google Sheet 最新資料">

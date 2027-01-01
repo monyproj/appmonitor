@@ -244,6 +244,31 @@
     return base;
   }
 
+  function formatFullDateTime(dtInfo) {
+    if (!dtInfo) return '無資料';
+    const base = `${dtInfo.year}/${String(dtInfo.month).padStart(2, '0')}/${String(dtInfo.day).padStart(2, '0')}(${dtInfo.weekday})`;
+    if (dtInfo.hasTime) {
+      return `${base} ${String(dtInfo.hour).padStart(2, '0')}:${String(dtInfo.minute).padStart(2, '0')}`;
+    }
+    return base;
+  }
+
+  function getCurrentTaipeiDateTime() {
+    const nowUtc = new Date();
+    const twMs = nowUtc.getTime() + (nowUtc.getTimezoneOffset() + 480) * 60000;
+    const tw = new Date(twMs);
+    return {
+      ts: nowUtc.getTime(),
+      year: tw.getFullYear(),
+      month: tw.getMonth() + 1,
+      day: tw.getDate(),
+      hour: tw.getHours(),
+      minute: tw.getMinutes(),
+      hasTime: true,
+      weekday: CONFIG.weekdayNames[tw.getDay()],
+    };
+  }
+
   function isTruthyFlag(val) {
     const s = String(val ?? '').trim().toLowerCase();
     return s === '是' || s === 'yes' || s === 'true' || s === 'y' || s === '1';
@@ -371,11 +396,13 @@
         // Ignore storage quota errors
       }
 
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      const latestDT = getLatestPostedDateTime(state.rows);
+      const latestFullStr = formatFullDateTime(latestDT);
+      state.reportOpenedAt = getCurrentTaipeiDateTime();
+      const syncTimeStr = `${String(state.reportOpenedAt.hour).padStart(2, '0')}:${String(state.reportOpenedAt.minute).padStart(2, '0')}:${String(new Date().getSeconds()).padStart(2, '0')}`;
       el.syncStatus.className = 'sync-badge ok';
-      el.syncStatus.textContent = `${state.rows.length} 筆 · ${timeStr}`;
-      el.lastFetchedAt.textContent = `上次同步：${timeStr}`;
+      el.syncStatus.textContent = `累積${state.rows.length}筆，最新一筆留言時間為${latestFullStr}`;
+      el.lastFetchedAt.textContent = `上次同步：${syncTimeStr}（UTC+8）`;
 
       populateFilterOptions();
       applyFiltersAndRender();
