@@ -237,7 +237,7 @@
 
   function formatReportTime(dtInfo) {
     if (!dtInfo) return '無資料';
-    const base = `${dtInfo.month}/${dtInfo.day}（${dtInfo.weekday}）`;
+    const base = `${dtInfo.year}/${dtInfo.month}/${dtInfo.day}(${dtInfo.weekday})`;
     if (dtInfo.hasTime) {
       return `${base} ${String(dtInfo.hour).padStart(2, '0')}:${String(dtInfo.minute).padStart(2, '0')}`;
     }
@@ -254,18 +254,35 @@
   }
 
   function getCurrentTaipeiDateTime() {
-    const nowUtc = new Date();
-    const twMs = nowUtc.getTime() + (nowUtc.getTimezoneOffset() + 480) * 60000;
-    const tw = new Date(twMs);
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      weekday: 'short',
+    }).formatToParts(now);
+
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+
+    const weekdayMap = { Sun: '日', Mon: '一', Tue: '二', Wed: '三', Thu: '四', Fri: '五', Sat: '六' };
+    const hourNum = Number(map.hour) === 24 ? 0 : Number(map.hour);
+
     return {
-      ts: nowUtc.getTime(),
-      year: tw.getFullYear(),
-      month: tw.getMonth() + 1,
-      day: tw.getDate(),
-      hour: tw.getHours(),
-      minute: tw.getMinutes(),
+      ts: now.getTime(),
+      year: Number(map.year),
+      month: Number(map.month),
+      day: Number(map.day),
+      hour: hourNum,
+      minute: Number(map.minute),
       hasTime: true,
-      weekday: CONFIG.weekdayNames[tw.getDay()],
+      weekday: weekdayMap[map.weekday] || CONFIG.weekdayNames[now.getDay()],
     };
   }
 
@@ -872,6 +889,8 @@
   }
 
   async function copyReportText() {
+    state.reportOpenedAt = getCurrentTaipeiDateTime();
+    renderReport();
     const text = el.reportText.textContent || '';
     if (!text.trim()) return;
 
