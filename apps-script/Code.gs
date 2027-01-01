@@ -18,7 +18,7 @@
  */
 
 const SHEET_CONFIG = {
-  version: '2027-01-01-v8',
+  version: '2027-01-01-v9',
   reviewsTab: '評論明細',
   categoriesTab: '輿情分類',
   specialKeywords: ['金管會', '銀行局', '主管機關'],
@@ -392,6 +392,14 @@ function normalizePlatform(s) {
   return v.replace(/\s+/g, '');
 }
 
+function normalizeAuthor(s) {
+  return String(s || '')
+    .toLowerCase()
+    // Strip all Unicode emojis, pictographs, skin tones, variation selectors, ZWJ
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0E}\u{FE0F}\u{200D}]/gu, '')
+    .replace(/[\s\u3000.,!?，。！？、:：;；—–\-…·\/／|｜"'「」『』（）()【】\[\]]+/g, '');
+}
+
 function normalizeDedupeText(s) {
   return String(s || '')
     .toLowerCase()
@@ -404,7 +412,7 @@ function buildDedupeKey(app, platform, author, comment) {
   return [
     normalizeDedupeText(app),
     normalizePlatform(platform),
-    normalizeDedupeText(author),
+    normalizeAuthor(author),
     c,
   ].join('|');
 }
@@ -413,7 +421,7 @@ function buildReviewEntry(app, platform, author, comment) {
   return {
     app: normalizeDedupeText(app),
     platform: normalizePlatform(platform),
-    author: normalizeDedupeText(author),
+    author: normalizeAuthor(author),
     commentNorm: normalizeDedupeText(comment),
   };
 }
@@ -440,7 +448,7 @@ function isDuplicateReview(candidate, existingEntries) {
     const minLen = Math.min(ex.commentNorm.length, candidate.commentNorm.length);
 
     // Tier 2: Same author + shorter prefix containment (catches title+body vs body-only & wrong App)
-    if (sameAuthor && minLen >= 10) {
+    if (sameAuthor && minLen >= 6) {
       const exPrefix = ex.commentNorm.slice(0, Math.min(14, ex.commentNorm.length));
       const candPrefix = candidate.commentNorm.slice(0, Math.min(14, candidate.commentNorm.length));
       if (candidate.commentNorm.indexOf(exPrefix) !== -1 || ex.commentNorm.indexOf(candPrefix) !== -1) {
