@@ -26,6 +26,11 @@
     },
     weekdayNames: ['日', '一', '二', '三', '四', '五', '六'],
     cacheKey: 'review_monitor_cache_v1',
+    dashboardOpenKey: 'review_monitor_dashboard_open_v1',
+    screenshotUploadUrl: 'https://script.google.com/macros/s/AKfycbyemtmWX1Rpg6weT1c_OoaZ0QhnXTi4-s_4OUhPBJzjeKNHQ-M29DGUpAJKp3lbcEE7/exec',
+    maxUploadFiles: 10,
+    uploadMaxDim: 1600,
+    uploadJpegQuality: 0.82,
   };
 
   const FILTER_META = {
@@ -40,6 +45,10 @@
     rows: [],
     filteredRows: [],
     viewMode: window.innerWidth >= 768 ? 'table' : 'card',
+    hasInitializedDateFilter: false,
+    dashboardExpanded: true,
+    uploadFiles: [],
+    isUploading: false,
     options: {
       date: [],
       category: [],
@@ -67,7 +76,19 @@
     refreshIcon: document.getElementById('refreshIcon'),
     copyBtn: document.getElementById('copyBtn'),
     copyBtnLabel: document.getElementById('copyBtnLabel'),
+    reportScopeBadge: document.getElementById('reportScopeBadge'),
     reportText: document.getElementById('reportText'),
+    uploadCountLabel: document.getElementById('uploadCountLabel'),
+    uploadAppSelect: document.getElementById('uploadAppSelect'),
+    uploadPlatformSelect: document.getElementById('uploadPlatformSelect'),
+    uploadFileInput: document.getElementById('uploadFileInput'),
+    uploadPreviewGrid: document.getElementById('uploadPreviewGrid'),
+    uploadStatus: document.getElementById('uploadStatus'),
+    uploadClearBtn: document.getElementById('uploadClearBtn'),
+    uploadSubmitBtn: document.getElementById('uploadSubmitBtn'),
+    dashboardCard: document.getElementById('dashboardCard'),
+    dashboardToggleBtn: document.getElementById('dashboardToggleBtn'),
+    dashboardBody: document.getElementById('dashboardBody'),
     dashboardKpi: document.getElementById('dashboardKpi'),
     dashboardList: document.getElementById('dashboardList'),
     rawdataCount: document.getElementById('rawdataCount'),
@@ -286,6 +307,76 @@
     };
   }
 
+  function getTodayTaipeiDateKey() {
+    const dt = getCurrentTaipeiDateTime();
+    return `${dt.year}-${String(dt.month).padStart(2, '0')}-${String(dt.day).padStart(2, '0')}`;
+  }
+
+  function formatShortDateWithWeekday(dateKey) {
+    const m = String(dateKey).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return dateKey;
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    const dt = new Date(year, month - 1, day);
+    const w = CONFIG.weekdayNames[dt.getDay()];
+    return `${year}/${month}/${day}(${w})`;
+  }
+
+  function isConsecutiveDateKeys(sortedAscKeys) {
+    if (sortedAscKeys.length < 2) return true;
+    const dayMs = 24 * 60 * 60 * 1000;
+    for (let i = 1; i < sortedAscKeys.length; i++) {
+      const prev = sortedAscKeys[i - 1].match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const curr = sortedAscKeys[i].match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!prev || !curr) return false;
+      const t1 = Date.UTC(Number(prev[1]), Number(prev[2]) - 1, Number(prev[3]));
+      const t2 = Date.UTC(Number(curr[1]), Number(curr[2]) - 1, Number(curr[3]));
+      if (t2 - t1 !== dayMs) return false;
+    }
+    return true;
+  }
+
+  function formatDateRangeLabel(selectedSet, allDateKeys) {
+    if (!selectedSet || selectedSet.size === 0) {
+      return { text: '全部日期（累積）', isAll: true };
+    }
+    if (allDateKeys.length > 1 && selectedSet.size === allDateKeys.length) {
+      return { text: '全部日期（累積）', isAll: true };
+    }
+    const sorted = [...selectedSet].sort();
+    if (sorted.length === 1) {
+      return { text: formatShortDateWithWeekday(sorted[0]), isAll: false };
+    }
+    if (sorted.length === 2) {
+      return {
+        text: `${formatShortDateWithWeekday(sorted[0])}、${formatShortDateWithWeekday(sorted[1])}`,
+        isAll: false,
+      };
+    }
+    if (isConsecutiveDateKeys(sorted)) {
+      return {
+        text: `${formatShortDateWithWeekday(sorted[0])}～${formatShortDateWithWeekday(sorted[sorted.length - 1])}（共 ${sorted.length} 天）`,
+        isAll: false,
+      };
+    }
+    if (sorted.length === 3) {
+      return {
+        text: sorted.map(formatShortDateWithWeekday).join('、'),
+        isAll: false,
+      };
+    }
+    return {
+      text: `${formatShortDateWithWeekday(sorted[0])}～${formatShortDateWithWeekday(sorted[sorted.length - 1])}（選取 ${sorted.length} 天）`,
+      isAll: false,
+    };
+  }
+
+  function isOnlyTodaySelected() {
+    const todayKey = getTodayTaipeiDateKey();
+    return state.filters.date.size === 1 && state.filters.date.has(todayKey);
+  }
+
   function isTruthyFlag(val) {
     const s = String(val ?? '').trim().toLowerCase();
     return s === '是' || s === 'yes' || s === 'true' || s === 'y' || s === '1';
@@ -464,10 +555,23 @@
   }
 
   function populateFilterOptions() {
-    // 1. Dates (descending, with weekday label)
-    const dates = [...new Set(state.rows.map((r) => r.dateKey).filter(Boolean))].sort().reverse();
-    state.options.date = dates.map((d) => ({ value: d, label: formatDateWithWeekday(d) }));
-    pruneSelection('date', dates);
+    // 1. Dates (descending, with weekday label; always include today in Asia/Taipei)
+    const todayKey = getTodayTaipeiDateKey();
+    const dateSet = new Set(state.rows.map((r) => r.dateKey).filter(Boolean));
+    dateSet.add(todayKey);
+    const dates = [...dateSet].sort().reverse();
+    state.options.date = dates.map((d) => ({
+      value: d,
+      label: d === todayKey ? `${formatDateWithWeekday(d)}（今日）` : formatDateWithWeekday(d),
+      shortLabel: d === todayKey ? `${formatDateWithWeekday(d)}` : formatDateWithWeekday(d),
+    }));
+
+    if (!state.hasInitializedDateFilter) {
+      state.hasInitializedDateFilter = true;
+      state.filters.date = new Set([todayKey]);
+    } else {
+      pruneSelection('date', dates);
+    }
 
     // 2. Categories / 問題類型: only categories with actual counted responses ("無人反應之分類不列入篩選器")
     const catCounts = new Map();
@@ -517,7 +621,13 @@
     const selected = state.filters[filterKey];
 
     // Update trigger label
-    if (selected.size === 0 || (opts.length > 0 && selected.size === opts.length)) {
+    const isAllSelected =
+      selected.size === 0 ||
+      (filterKey === 'date'
+        ? opts.length > 1 && selected.size === opts.length
+        : opts.length > 0 && selected.size === opts.length);
+
+    if (isAllSelected) {
       ui.val.textContent = FILTER_META[filterKey].defaultLabel;
       ui.root.classList.remove('has-selection');
     } else if (selected.size === 1) {
@@ -576,6 +686,9 @@
   function isFilterActive(filterKey) {
     const sel = state.filters[filterKey];
     const total = state.options[filterKey].length;
+    if (filterKey === 'date') {
+      return sel.size > 0 && (total <= 1 || sel.size < total);
+    }
     return sel.size > 0 && sel.size < total;
   }
 
@@ -591,22 +704,18 @@
       return true;
     });
 
-    const activeFilters = [];
-    if (isFilterActive('date')) {
-      activeFilters.push(`日期：${[...date].map(formatDateWithWeekday).join('、')}`);
-    }
-    if (isFilterActive('category')) {
-      activeFilters.push(`類型：${[...category].join('、')}`);
-    }
-    if (isFilterActive('platform')) {
-      activeFilters.push(`系統：${[...platform].join('、')}`);
-    }
-    if (isFilterActive('app')) {
-      activeFilters.push(`App：${[...app].join('、')}`);
-    }
+    const hasActiveFilter =
+      isFilterActive('date') ||
+      isFilterActive('category') ||
+      isFilterActive('platform') ||
+      isFilterActive('app');
 
-    if (activeFilters.length) {
-      el.filterSummary.textContent = `篩選中：${activeFilters.join(' · ')}（共 ${state.filteredRows.length} 筆）`;
+    if (hasActiveFilter) {
+      if (state.filteredRows.length === 0 && isOnlyTodaySelected()) {
+        el.filterSummary.textContent = '今日尚無資料';
+      } else {
+        el.filterSummary.textContent = `篩選後共 ${state.filteredRows.length} 筆`;
+      }
       el.resetFiltersBtn.hidden = false;
     } else {
       el.filterSummary.textContent = `顯示全部資料（共 ${state.filteredRows.length} 筆）`;
@@ -636,12 +745,20 @@
   }
 
   function renderReport() {
-const reportDT = state.reportOpenedAt || getCurrentTaipeiDateTime();
-const reportTimeStr = formatReportTime(reportDT);
+    const reportDT = state.reportOpenedAt || getCurrentTaipeiDateTime();
+    const reportTimeStr = formatReportTime(reportDT);
+
+    const allDateKeys = state.options.date.map((d) => d.value);
+    const scope = formatDateRangeLabel(state.filters.date, allDateKeys);
+    if (el.reportScopeBadge) {
+      el.reportScopeBadge.textContent = `統計範圍：${scope.text}`;
+      el.reportScopeBadge.classList.toggle('is-all', scope.isAll);
+    }
 
     const countedRows = state.filteredRows.filter((r) => r.isIncluded);
     const lines = [
       `回報時間：${reportTimeStr}`,
+      `統計範圍：${scope.text}`,
       `問題類型/ios則數/安卓則數`,
       ``,
     ];
@@ -760,7 +877,11 @@ const reportTimeStr = formatReportTime(reportDT);
       .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'zh-Hant'));
 
     if (!sorted.length) {
-      el.dashboardList.innerHTML = '<p class="empty-state">目前篩選條件下無列入統計的分類資料</p>';
+      const msg =
+        state.filteredRows.length === 0 && isOnlyTodaySelected()
+          ? '今日尚無資料'
+          : '目前篩選條件下無列入統計的分類資料';
+      el.dashboardList.innerHTML = `<p class="empty-state">${msg}</p>`;
       return;
     }
 
@@ -820,9 +941,10 @@ const reportTimeStr = formatReportTime(reportDT);
     el.viewTableBtn.setAttribute('aria-pressed', String(!isCard));
 
     if (!rows.length) {
-      el.rawCards.innerHTML = '<p class="empty-state">查無符合條件的評論明細</p>';
+      const msg = isOnlyTodaySelected() ? '今日尚無資料' : '查無符合條件的評論明細';
+      el.rawCards.innerHTML = `<p class="empty-state">${msg}</p>`;
       el.rawTableHead.innerHTML = '';
-      el.rawTableBody.innerHTML = '<tr><td class="empty-state">查無符合條件的評論明細</td></tr>';
+      el.rawTableBody.innerHTML = `<tr><td class="empty-state">${msg}</td></tr>`;
       return;
     }
 
@@ -1030,6 +1152,228 @@ const reportTimeStr = formatReportTime(reportDT);
     state.viewMode = 'table';
     renderRawData();
   });
+
+  function setDashboardExpanded(expanded) {
+    state.dashboardExpanded = Boolean(expanded);
+    if (el.dashboardBody) el.dashboardBody.hidden = !state.dashboardExpanded;
+    if (el.dashboardToggleBtn) {
+      el.dashboardToggleBtn.setAttribute('aria-expanded', String(state.dashboardExpanded));
+    }
+    if (el.dashboardCard) {
+      el.dashboardCard.classList.toggle('is-collapsed', !state.dashboardExpanded);
+    }
+    try {
+      localStorage.setItem(CONFIG.dashboardOpenKey, state.dashboardExpanded ? '1' : '0');
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  if (el.dashboardToggleBtn) {
+    let savedOpen = true;
+    try {
+      const raw = localStorage.getItem(CONFIG.dashboardOpenKey);
+      if (raw === '0') savedOpen = false;
+    } catch (_) {
+      savedOpen = true;
+    }
+    setDashboardExpanded(savedOpen);
+    el.dashboardToggleBtn.addEventListener('click', () => {
+      setDashboardExpanded(!state.dashboardExpanded);
+    });
+  }
+
+  // Screenshot Backfill (Option B: Apps Script + Gemini API Free Tier)
+  function setUploadStatus(msg, mode = '') {
+    if (!el.uploadStatus) return;
+    el.uploadStatus.textContent = msg;
+    el.uploadStatus.className = 'upload-status' + (mode ? ` is-${mode}` : '');
+  }
+
+  function revokeUploadUrls() {
+    state.uploadFiles.forEach((item) => {
+      if (item.url) URL.revokeObjectURL(item.url);
+    });
+  }
+
+  function renderUploadPreviews() {
+    if (!el.uploadPreviewGrid || !el.uploadCountLabel || !el.uploadSubmitBtn || !el.uploadClearBtn) return;
+    const count = state.uploadFiles.length;
+    el.uploadCountLabel.textContent = `已選 ${count} / ${CONFIG.maxUploadFiles} 張`;
+    el.uploadSubmitBtn.disabled = count === 0 || state.isUploading;
+    el.uploadClearBtn.hidden = count === 0 || state.isUploading;
+    el.uploadPreviewGrid.hidden = count === 0;
+
+    if (!count) {
+      el.uploadPreviewGrid.innerHTML = '';
+      return;
+    }
+
+    el.uploadPreviewGrid.innerHTML = state.uploadFiles
+      .map(
+        (item, idx) => `
+          <div class="upload-thumb" title="${escapeHtml(item.file.name)}">
+            <img src="${item.url}" alt="截圖 ${idx + 1}" />
+            <button type="button" class="upload-thumb-remove" data-remove-idx="${idx}" aria-label="移除第 ${idx + 1} 張"${state.isUploading ? ' disabled' : ''}>×</button>
+          </div>
+        `
+      )
+      .join('');
+
+    el.uploadPreviewGrid.querySelectorAll('.upload-thumb-remove').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (state.isUploading) return;
+        const idx = Number(btn.getAttribute('data-remove-idx'));
+        const removed = state.uploadFiles.splice(idx, 1);
+        if (removed[0]?.url) URL.revokeObjectURL(removed[0].url);
+        renderUploadPreviews();
+        if (!state.uploadFiles.length) {
+          setUploadStatus('支援所有圖片格式，一次最多 10 張（前端自動壓縮，不佔雲端空間）');
+        }
+      });
+    });
+  }
+
+  function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          URL.revokeObjectURL(url);
+          const maxDim = CONFIG.uploadMaxDim;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', CONFIG.uploadJpegQuality);
+          const base64 = dataUrl.split(',')[1];
+          resolve({ base64, mimeType: 'image/jpeg' });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('瀏覽器無法讀取此圖片格式'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function handleUploadSubmit() {
+    if (state.isUploading || !state.uploadFiles.length) return;
+    if (!CONFIG.screenshotUploadUrl) {
+      setUploadStatus('尚未設定 Apps Script Web App URL：請先部署 apps-script/Code.gs 並填入 app.js 的 screenshotUploadUrl', 'error');
+      showToast('尚未串接 Apps Script 端點');
+      return;
+    }
+
+    const appName = el.uploadAppSelect ? el.uploadAppSelect.value : '行動銀行';
+    const platform = el.uploadPlatformSelect ? el.uploadPlatformSelect.value : 'iOS';
+
+    state.isUploading = true;
+    renderUploadPreviews();
+    el.uploadSubmitBtn.textContent = '辨識中…';
+
+    let totalAdded = 0;
+    let totalSkipped = 0;
+    let failedCount = 0;
+
+    try {
+      for (let i = 0; i < state.uploadFiles.length; i++) {
+        const file = state.uploadFiles[i].file;
+        setUploadStatus(`正在處理第 ${i + 1} / ${state.uploadFiles.length} 張（${file.name}）…`);
+        try {
+          const { base64, mimeType } = await compressImageToBase64(file);
+          const resp = await fetch(CONFIG.screenshotUploadUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              app: appName,
+              platform,
+              fileName: file.name,
+              mimeType,
+              imageBase64: base64,
+            }),
+          });
+          const data = await resp.json();
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || `HTTP ${resp.status}`);
+          }
+          totalAdded += Number(data.added || 0);
+          totalSkipped += Number(data.skipped || 0);
+        } catch (err) {
+          failedCount++;
+          console.error('Upload error:', err);
+        }
+      }
+
+      const summary = `完成：新增 ${totalAdded} 筆、略過重複 ${totalSkipped} 筆` + (failedCount ? `、失敗 ${failedCount} 張` : '');
+      setUploadStatus(summary, failedCount ? 'error' : 'ok');
+      showToast(summary);
+
+      if (failedCount === 0) {
+        revokeUploadUrls();
+        state.uploadFiles = [];
+      }
+      if (totalAdded > 0) {
+        await fetchSheetData(false);
+      }
+    } finally {
+      state.isUploading = false;
+      el.uploadSubmitBtn.textContent = '辨識並補登';
+      renderUploadPreviews();
+    }
+  }
+
+  if (el.uploadFileInput) {
+    el.uploadFileInput.addEventListener('change', (e) => {
+      const incoming = [...(e.target.files || [])].filter((f) => f.type.startsWith('image/') || !f.type);
+      e.target.value = '';
+      if (!incoming.length) return;
+
+      const remaining = CONFIG.maxUploadFiles - state.uploadFiles.length;
+      if (remaining <= 0) {
+        setUploadStatus(`一次最多只能上傳 ${CONFIG.maxUploadFiles} 張圖片`, 'error');
+        showToast(`最多 ${CONFIG.maxUploadFiles} 張`);
+        return;
+      }
+
+      const accepted = incoming.slice(0, remaining);
+      accepted.forEach((file) => {
+        state.uploadFiles.push({ file, url: URL.createObjectURL(file) });
+      });
+
+      if (incoming.length > remaining) {
+        setUploadStatus(`已超過上限，僅加入前 ${remaining} 張（最多 ${CONFIG.maxUploadFiles} 張）`, 'error');
+      } else {
+        setUploadStatus(`已加入 ${accepted.length} 張，點選「辨識並補登」開始處理`);
+      }
+      renderUploadPreviews();
+    });
+  }
+
+  if (el.uploadClearBtn) {
+    el.uploadClearBtn.addEventListener('click', () => {
+      if (state.isUploading) return;
+      revokeUploadUrls();
+      state.uploadFiles = [];
+      renderUploadPreviews();
+      setUploadStatus('支援所有圖片格式，一次最多 10 張（前端自動壓縮，不佔雲端空間）');
+    });
+  }
+
+  if (el.uploadSubmitBtn) {
+    el.uploadSubmitBtn.addEventListener('click', handleUploadSubmit);
+  }
 
   // Initial load
   fetchSheetData(false);

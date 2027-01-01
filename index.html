@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=20270101c" />
 </head>
 <body>
   <div class="app-shell">
@@ -19,15 +19,6 @@
       <div class="header-left">
         <div class="header-title-row">
           <h1 class="app-title">雙平台監控</h1>
-          <a
-            class="sheet-link"
-            href="https://docs.google.com/spreadsheets/d/1sZslS9WHRnNcm5kOkH54eYqVjM9gPbUx33UPV-0RSr4/edit?usp=sharing"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="開啟 Google 試算表"
-          >
-            試算表 ↗
-          </a>
         </div>
         <span class="sync-badge" id="syncStatus" title="資料來源：新新併輿情監測 / 評論明細">載入中…</span>
       </div>
@@ -115,7 +106,10 @@
     <section class="card report-card" aria-labelledby="reportHeading">
       <div class="section-head">
         <div class="section-title-group">
-          <h2 id="reportHeading" class="section-title">回報區</span></h2>
+          <div class="report-title-row">
+            <h2 id="reportHeading" class="section-title">回報區</h2>
+            <span class="scope-badge" id="reportScopeBadge">統計範圍：載入中…</span>
+          </div>
           <span class="section-note">回報時間為開啟/重整網頁時間</span>
         </div>
         <div class="action-group">
@@ -139,19 +133,80 @@
       <div class="report-body">
         <pre id="reportText" class="report-pre" tabindex="0">正在讀取 Google Sheet 資料…</pre>
       </div>
+
+      <div class="report-footer-note">
+        <span class="report-footer-text">若要調整分類可至試算表更新</span>
+        <a
+          class="sheet-link"
+          href="https://docs.google.com/spreadsheets/d/1sZslS9WHRnNcm5kOkH54eYqVjM9gPbUx33UPV-0RSr4/edit?usp=sharing"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="前往 Google 試算表調整分類"
+        >
+          前往試算表 ↗
+        </a>
+      </div>
     </section>
 
-    <!-- 3. Dashboard 區（只顯示有資料的內容：某個分類，幾則） -->
-    <section class="card dashboard-card" aria-labelledby="dashboardHeading">
+    <!-- 2.5. 截圖補登區（介於回報區與 Dashboard 之間，最多 10 張） -->
+    <section class="card upload-card" id="uploadCard" aria-labelledby="uploadHeading">
       <div class="section-head compact-head">
-        <div class="section-title-group">
+        <div class="section-title-group dashboard-title-group">
+          <h2 id="uploadHeading" class="section-title">截圖補登</h2>
+          <span class="kpi-inline" id="uploadCountLabel">已選 0 / 10 張</span>
+        </div>
+        <span class="muted-chip">不儲存圖片｜依「輿情分類」自動歸類</span>
+      </div>
+
+      <div class="upload-controls">
+        <label class="upload-select-field">
+          <span class="filter-label">App</span>
+          <select id="uploadAppSelect" class="upload-select">
+            <option value="行動銀行">行動銀行</option>
+            <option value="Richart">Richart</option>
+            <option value="Richart Life">Richart Life</option>
+          </select>
+        </label>
+        <label class="upload-select-field">
+          <span class="filter-label">系統</span>
+          <select id="uploadPlatformSelect" class="upload-select">
+            <option value="iOS">iOS</option>
+            <option value="Android">Android</option>
+          </select>
+        </label>
+        <label class="btn btn-secondary upload-picker-btn" for="uploadFileInput">
+          <span>選擇圖片</span>
+          <input type="file" id="uploadFileInput" accept="image/*" multiple hidden />
+        </label>
+      </div>
+
+      <div id="uploadPreviewGrid" class="upload-preview-grid" hidden></div>
+
+      <div class="upload-actions">
+        <span id="uploadStatus" class="upload-status">支援所有圖片格式，一次最多 10 張（前端自動壓縮，不佔雲端空間）</span>
+        <div class="action-group">
+          <button type="button" id="uploadClearBtn" class="btn-reset" hidden>清除</button>
+          <button type="button" id="uploadSubmitBtn" class="btn btn-primary" disabled>辨識並補登</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Dashboard 區（只顯示有資料的內容：某個分類，幾則；可收合） -->
+    <section class="card dashboard-card" id="dashboardCard" aria-labelledby="dashboardHeading">
+      <button type="button" id="dashboardToggleBtn" class="dashboard-toggle" aria-expanded="true" aria-controls="dashboardBody">
+        <div class="section-title-group dashboard-title-group">
           <h2 id="dashboardHeading" class="section-title">Dashboard</h2>
           <span class="kpi-inline" id="dashboardKpi">列入統計 — 則</span>
         </div>
-        <span class="muted-chip" id="dashboardMeta">僅顯示有資料分類</span>
-      </div>
-      <div id="dashboardList" class="dashboard-list">
-        <p class="empty-state">資料載入中…</p>
+        <div class="dashboard-toggle-right">
+          <span class="muted-chip" id="dashboardMeta">僅顯示有資料分類</span>
+          <span class="collapse-caret" aria-hidden="true">▾</span>
+        </div>
+      </button>
+      <div id="dashboardBody" class="dashboard-body">
+        <div id="dashboardList" class="dashboard-list">
+          <p class="empty-state">資料載入中…</p>
+        </div>
       </div>
     </section>
 
@@ -203,6 +258,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="./app.js?v=20270101"></script>
+  <script src="./app.js?v=20270101d"></script>
 </body>
 </html>
