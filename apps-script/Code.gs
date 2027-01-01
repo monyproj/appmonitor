@@ -227,6 +227,21 @@ function callGeminiVision({ apiKey, model, mimeType, imageBase64, categories, ap
 }
 
 function appendUniqueReviews(ss, items, appName, platform, categories) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (err) {
+    throw new Error('目前有其他人正在補登資料，請稍後再試');
+  }
+
+  try {
+    return appendUniqueReviewsLocked(ss, items, appName, platform, categories);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function appendUniqueReviewsLocked(ss, items, appName, platform, categories) {
   const sheet = ss.getSheetByName(SHEET_CONFIG.reviewsTab);
   if (!sheet) {
     throw new Error('找不到工作表：' + SHEET_CONFIG.reviewsTab);
