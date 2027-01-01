@@ -636,8 +636,8 @@
   }
 
   function renderReport() {
-    const latestDT = getLatestPostedDateTime(state.rows);
-    const reportTimeStr = formatReportTime(latestDT);
+const reportDT = state.reportOpenedAt || getCurrentTaipeiDateTime();
+const reportTimeStr = formatReportTime(reportDT);
 
     const countedRows = state.filteredRows.filter((r) => r.isIncluded);
     const lines = [
