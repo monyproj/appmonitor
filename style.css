@@ -1115,11 +1115,37 @@ body {
   padding: 10px 12px;
 }
 
+.notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
 .notice-title {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--warning-text);
+}
+
+.notice-link {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--warning-text);
+  text-decoration: none;
+  padding: 3px 9px;
+  border: 1px solid #f59e0b;
+  background: #fff;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s;
+}
+
+.notice-link:hover {
+  background: #fef3c7;
 }
 
 .notice-text {
