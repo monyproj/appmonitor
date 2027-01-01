@@ -43,6 +43,26 @@ const SHEET_CONFIG = {
   },
 };
 
+function doGet() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const hasApiKey = Boolean(props.getProperty('GEMINI_API_KEY'));
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const reviewsSheet = ss.getSheetByName(SHEET_CONFIG.reviewsTab);
+    const categoriesSheet = ss.getSheetByName(SHEET_CONFIG.categoriesTab);
+    const categories = categoriesSheet ? loadAllowedCategories(ss) : [];
+    return jsonResponse({
+      ok: true,
+      hasApiKey,
+      reviewsTabFound: Boolean(reviewsSheet),
+      categoriesTabFound: Boolean(categoriesSheet),
+      categoriesCount: categories.length,
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
 function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
