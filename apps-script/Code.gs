@@ -326,7 +326,7 @@ function buildDedupeKey(app, platform, author, comment) {
   const norm = (s) =>
     String(s || '')
       .toLowerCase()
-      .replace(/[\s\u3000.,!?，。！？、:：;；"'「」『』（）()]+/g, '');
+      .replace(/[\s\u3000.,!?，。！？、:：;；—–\-"'「」『』（）()]+/g, '');
   const c = norm(comment).slice(0, 15);
   if (!c) return '';
   return [norm(app), norm(platform), norm(author), c].join('|');
