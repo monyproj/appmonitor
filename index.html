@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=20270101f" />
+  <link rel="stylesheet" href="./style.css?v=20270101h" />
 </head>
 <body>
   <div class="app-shell">
@@ -257,7 +257,19 @@
     </footer>
   </div>
 
+  <!-- Upload confirmation modal -->
+  <div id="uploadConfirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uploadConfirmTitle" aria-describedby="uploadConfirmMsg" hidden>
+    <div class="modal-dialog">
+      <h3 id="uploadConfirmTitle" class="modal-title">確認上傳</h3>
+      <p id="uploadConfirmMsg" class="modal-message"></p>
+      <div class="modal-actions">
+        <button type="button" id="uploadConfirmCancelBtn" class="btn btn-secondary">重新選擇</button>
+        <button type="button" id="uploadConfirmOkBtn" class="btn btn-primary">確定</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="./app.js?v=20270101g"></script>
+  <script src="./app.js?v=20270101h"></script>
 </body>
 </html>
