@@ -1296,6 +1296,7 @@
           const { base64, mimeType } = await compressImageToBase64(file);
           const resp = await fetch(CONFIG.screenshotUploadUrl, {
             method: 'POST',
+            redirect: 'follow',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               app: appName,
@@ -1320,7 +1321,12 @@
           totalSkipped += Number(data.skipped || 0);
         } catch (err) {
           failedCount++;
-          lastError = String((err && err.message) || err);
+          const msg = String((err && err.message) || err);
+          if (/load failed|failed to fetch|networkerror/i.test(msg)) {
+            lastError = '無法連線 Apps Script（請確認部署「誰可以存取」為「所有人」且已重新部署新版本）';
+          } else {
+            lastError = msg;
+          }
           console.error('Upload error:', err);
         }
       }
