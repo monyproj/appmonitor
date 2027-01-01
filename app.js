@@ -86,6 +86,10 @@
     uploadStatus: document.getElementById('uploadStatus'),
     uploadClearBtn: document.getElementById('uploadClearBtn'),
     uploadSubmitBtn: document.getElementById('uploadSubmitBtn'),
+    uploadConfirmModal: document.getElementById('uploadConfirmModal'),
+    uploadConfirmMsg: document.getElementById('uploadConfirmMsg'),
+    uploadConfirmCancelBtn: document.getElementById('uploadConfirmCancelBtn'),
+    uploadConfirmOkBtn: document.getElementById('uploadConfirmOkBtn'),
     dashboardCard: document.getElementById('dashboardCard'),
     dashboardToggleBtn: document.getElementById('dashboardToggleBtn'),
     dashboardBody: document.getElementById('dashboardBody'),
@@ -1388,8 +1392,61 @@
     });
   }
 
+  function openUploadConfirmModal() {
+    if (state.isUploading || !state.uploadFiles.length) return;
+    if (!CONFIG.screenshotUploadUrl) {
+      setUploadStatus('尚未設定 Apps Script Web App URL：請先部署 apps-script/Code.gs 並填入 app.js 的 screenshotUploadUrl', 'error');
+      showToast('尚未串接 Apps Script 端點');
+      return;
+    }
+
+    const appName = el.uploadAppSelect ? el.uploadAppSelect.value : '行動銀行';
+    const platform = el.uploadPlatformSelect ? el.uploadPlatformSelect.value : 'iOS';
+    const count = state.uploadFiles.length;
+    const msg = `你確定上傳 ${count} 張 ${appName} ${platform} 的截圖嗎？`;
+
+    if (el.uploadConfirmModal && el.uploadConfirmMsg) {
+      el.uploadConfirmMsg.textContent = msg;
+      el.uploadConfirmModal.hidden = false;
+      if (el.uploadConfirmOkBtn) el.uploadConfirmOkBtn.focus();
+    } else {
+      handleUploadSubmit();
+    }
+  }
+
+  function closeUploadConfirmModal() {
+    if (el.uploadConfirmModal) {
+      el.uploadConfirmModal.hidden = true;
+    }
+  }
+
+  if (el.uploadConfirmCancelBtn) {
+    el.uploadConfirmCancelBtn.addEventListener('click', closeUploadConfirmModal);
+  }
+
+  if (el.uploadConfirmOkBtn) {
+    el.uploadConfirmOkBtn.addEventListener('click', () => {
+      closeUploadConfirmModal();
+      handleUploadSubmit();
+    });
+  }
+
+  if (el.uploadConfirmModal) {
+    el.uploadConfirmModal.addEventListener('click', (e) => {
+      if (e.target === el.uploadConfirmModal) {
+        closeUploadConfirmModal();
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.uploadConfirmModal && !el.uploadConfirmModal.hidden) {
+      closeUploadConfirmModal();
+    }
+  });
+
   if (el.uploadSubmitBtn) {
-    el.uploadSubmitBtn.addEventListener('click', handleUploadSubmit);
+    el.uploadSubmitBtn.addEventListener('click', openUploadConfirmModal);
   }
 
   // Initial load
