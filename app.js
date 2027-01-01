@@ -5,6 +5,10 @@
     sheetId: '1sZslS9WHRnNcm5kOkH54eYqVjM9gPbUx33UPV-0RSr4',
     sheetTab: '評論明細',
     appOrder: ['行動銀行', 'Richart', 'Richart Life'],
+    platformOptions: [
+      { value: 'iOS', label: 'iOS' },
+      { value: 'Android', label: 'Android' },
+    ],
     specialKeywords: ['金管會', '銀行局', '主管機關'],
     storeUrls: {
       '行動銀行': {
@@ -24,17 +28,32 @@
     cacheKey: 'review_monitor_cache_v1',
   };
 
+  const FILTER_META = {
+    date: { defaultLabel: '全部日期' },
+    category: { defaultLabel: '全部問題類型' },
+    platform: { defaultLabel: 'All（雙平台）' },
+    app: { defaultLabel: '全部 App' },
+  };
+
   const state = {
     headers: [],
     rows: [],
     filteredRows: [],
     viewMode: window.innerWidth >= 768 ? 'table' : 'card',
-    filters: {
-      date: 'all',
-      category: 'all',
-      platform: 'all',
-      app: 'all',
+    options: {
+      date: [],
+      category: [],
+      platform: CONFIG.platformOptions.slice(),
+      app: CONFIG.appOrder.map((a) => ({ value: a, label: a })),
     },
+    // Empty Set means "all / no filter applied"
+    filters: {
+      date: new Set(),
+      category: new Set(),
+      platform: new Set(),
+      app: new Set(),
+    },
+    openDropdown: null,
   };
 
   const el = {
@@ -42,10 +61,6 @@
     errorBanner: document.getElementById('errorBanner'),
     errorText: document.getElementById('errorText'),
     errorRetryBtn: document.getElementById('errorRetryBtn'),
-    filterDate: document.getElementById('filterDate'),
-    filterCategory: document.getElementById('filterCategory'),
-    filterPlatform: document.getElementById('filterPlatform'),
-    filterApp: document.getElementById('filterApp'),
     filterSummary: document.getElementById('filterSummary'),
     resetFiltersBtn: document.getElementById('resetFiltersBtn'),
     refreshBtn: document.getElementById('refreshBtn'),
@@ -65,6 +80,36 @@
     rawTableBody: document.getElementById('rawTableBody'),
     lastFetchedAt: document.getElementById('lastFetchedAt'),
     toast: document.getElementById('toast'),
+    ms: {
+      date: {
+        root: document.getElementById('msDate'),
+        btn: document.getElementById('msDateBtn'),
+        val: document.getElementById('msDateVal'),
+        panel: document.getElementById('msDatePanel'),
+        options: document.getElementById('msDateOptions'),
+      },
+      category: {
+        root: document.getElementById('msCategory'),
+        btn: document.getElementById('msCategoryBtn'),
+        val: document.getElementById('msCategoryVal'),
+        panel: document.getElementById('msCategoryPanel'),
+        options: document.getElementById('msCategoryOptions'),
+      },
+      platform: {
+        root: document.getElementById('msPlatform'),
+        btn: document.getElementById('msPlatformBtn'),
+        val: document.getElementById('msPlatformVal'),
+        panel: document.getElementById('msPlatformPanel'),
+        options: document.getElementById('msPlatformOptions'),
+      },
+      app: {
+        root: document.getElementById('msApp'),
+        btn: document.getElementById('msAppBtn'),
+        val: document.getElementById('msAppVal'),
+        panel: document.getElementById('msAppPanel'),
+        options: document.getElementById('msAppOptions'),
+      },
+    },
   };
 
   let toastTimer = null;
@@ -155,10 +200,15 @@
     if (!val) return '';
     const m = String(val).trim().match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (!m) return String(val).trim();
-    const y = m[1];
-    const mo = m[2].padStart(2, '0');
-    const d = m[3].padStart(2, '0');
-    return `${y}-${mo}-${d}`;
+    return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  }
+
+  function formatDateWithWeekday(dateKey) {
+    const m = String(dateKey).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return dateKey;
+    const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const w = CONFIG.weekdayNames[dt.getDay()];
+    return `${dateKey}（${w}）`;
   }
 
   function parseReviewDateTime(raw) {
@@ -182,7 +232,6 @@
       minute,
       hasTime,
       weekday: CONFIG.weekdayNames[dt.getDay()],
-      sortKey: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')} ${hasTime ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : '00:00'}`,
     };
   }
 
@@ -371,55 +420,146 @@
   }
 
   function populateFilterOptions() {
-    // Dates (descending: newest first)
-    const prevDate = state.filters.date;
+    // 1. Dates (descending, with weekday label)
     const dates = [...new Set(state.rows.map((r) => r.dateKey).filter(Boolean))].sort().reverse();
-    el.filterDate.innerHTML = '<option value="all">全部日期</option>';
-    for (const d of dates) {
-      const opt = document.createElement('option');
-      opt.value = d;
-      opt.textContent = d;
-      el.filterDate.appendChild(opt);
-    }
-    el.filterDate.value = dates.includes(prevDate) ? prevDate : 'all';
-    state.filters.date = el.filterDate.value;
+    state.options.date = dates.map((d) => ({ value: d, label: formatDateWithWeekday(d) }));
+    pruneSelection('date', dates);
 
-    // Categories (put counted categories first, then excluded categories)
-    const prevCat = state.filters.category;
-    const cats = [...new Set(state.rows.map((r) => r.category).filter(Boolean))];
-    cats.sort((a, b) => {
-      const aEx = a.startsWith('不列入') ? 1 : 0;
-      const bEx = b.startsWith('不列入') ? 1 : 0;
-      if (aEx !== bEx) return aEx - bEx;
-      return a.localeCompare(b, 'zh-Hant');
-    });
-    el.filterCategory.innerHTML = '<option value="all">全部分類</option>';
-    for (const c of cats) {
-      const opt = document.createElement('option');
-      opt.value = c;
-      opt.textContent = c;
-      el.filterCategory.appendChild(opt);
+    // 2. Categories / 問題類型: only categories with actual counted responses ("無人反應之分類不列入篩選器")
+    const catCounts = new Map();
+    for (const r of state.rows) {
+      if (!r.isIncluded || !r.category) continue;
+      catCounts.set(r.category, (catCounts.get(r.category) || 0) + 1);
     }
-    el.filterCategory.value = cats.includes(prevCat) ? prevCat : 'all';
-    state.filters.category = el.filterCategory.value;
+    const cats = [...catCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
+      .map(([cat, count]) => ({ value: cat, label: `${cat}（${count}）`, shortLabel: cat }));
+    state.options.category = cats;
+    pruneSelection('category', cats.map((c) => c.value));
+
+    // 3. Platforms
+    const platforms = CONFIG.platformOptions.slice();
+    state.options.platform = platforms;
+    pruneSelection('platform', platforms.map((p) => p.value));
+
+    // 4. Apps (preserve fixed order, plus any unexpected app in sheet)
+    const appSet = [...CONFIG.appOrder];
+    for (const r of state.rows) {
+      if (r.app && !appSet.includes(r.app)) appSet.push(r.app);
+    }
+    state.options.app = appSet.map((a) => ({ value: a, label: a }));
+    pruneSelection('app', appSet);
+
+    renderAllMultiSelects();
+  }
+
+  function pruneSelection(filterKey, validValues) {
+    const validSet = new Set(validValues);
+    for (const val of [...state.filters[filterKey]]) {
+      if (!validSet.has(val)) {
+        state.filters[filterKey].delete(val);
+      }
+    }
+  }
+
+  function getOptionShortLabel(filterKey, value) {
+    const opt = state.options[filterKey].find((o) => o.value === value);
+    return opt ? (opt.shortLabel || opt.label) : value;
+  }
+
+  function renderMultiSelect(filterKey) {
+    const ui = el.ms[filterKey];
+    const opts = state.options[filterKey];
+    const selected = state.filters[filterKey];
+
+    // Update trigger label
+    if (selected.size === 0 || (opts.length > 0 && selected.size === opts.length)) {
+      ui.val.textContent = FILTER_META[filterKey].defaultLabel;
+      ui.root.classList.remove('has-selection');
+    } else if (selected.size === 1) {
+      const [onlyVal] = selected;
+      ui.val.textContent = getOptionShortLabel(filterKey, onlyVal);
+      ui.root.classList.add('has-selection');
+    } else {
+      ui.val.textContent = `已選 ${selected.size} 項`;
+      ui.root.classList.add('has-selection');
+    }
+
+    // Render checkbox list
+    if (!opts.length) {
+      ui.options.innerHTML = '<div class="ms-option" style="color:var(--text-muted);cursor:default;">目前無選項</div>';
+      return;
+    }
+
+    ui.options.innerHTML = opts
+      .map((opt) => {
+        const checked = selected.has(opt.value) ? ' checked' : '';
+        return `
+          <label class="ms-option">
+            <input type="checkbox" data-filter="${filterKey}" value="${escapeHtml(opt.value)}"${checked} />
+            <span class="ms-option-text">${escapeHtml(opt.label)}</span>
+          </label>
+        `;
+      })
+      .join('');
+
+    ui.options.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const key = cb.getAttribute('data-filter');
+        const val = cb.value;
+        if (cb.checked) state.filters[key].add(val);
+        else state.filters[key].delete(val);
+        renderMultiSelect(key);
+        applyFiltersAndRender();
+      });
+    });
+  }
+
+  function renderAllMultiSelects() {
+    Object.keys(el.ms).forEach(renderMultiSelect);
+  }
+
+  function setDropdownOpen(filterKey) {
+    Object.entries(el.ms).forEach(([key, ui]) => {
+      const isOpen = key === filterKey;
+      ui.panel.hidden = !isOpen;
+      ui.btn.setAttribute('aria-expanded', String(isOpen));
+      ui.root.classList.toggle('open', isOpen);
+    });
+    state.openDropdown = filterKey;
+  }
+
+  function isFilterActive(filterKey) {
+    const sel = state.filters[filterKey];
+    const total = state.options[filterKey].length;
+    return sel.size > 0 && sel.size < total;
   }
 
   function applyFiltersAndRender() {
     const { date, category, platform, app } = state.filters;
+    const platLowerSet = new Set([...platform].map((p) => p.toLowerCase()));
 
     state.filteredRows = state.rows.filter((r) => {
-      if (date !== 'all' && r.dateKey !== date) return false;
-      if (category !== 'all' && r.category !== category) return false;
-      if (platform !== 'all' && r.platform.toLowerCase() !== platform.toLowerCase()) return false;
-      if (app !== 'all' && r.app !== app) return false;
+      if (date.size > 0 && !date.has(r.dateKey)) return false;
+      if (category.size > 0 && !category.has(r.category)) return false;
+      if (platLowerSet.size > 0 && !platLowerSet.has(r.platform.toLowerCase())) return false;
+      if (app.size > 0 && !app.has(r.app)) return false;
       return true;
     });
 
     const activeFilters = [];
-    if (date !== 'all') activeFilters.push(`日期：${date}`);
-    if (category !== 'all') activeFilters.push(`分類：${category}`);
-    if (platform !== 'all') activeFilters.push(`系統：${platform}`);
-    if (app !== 'all') activeFilters.push(`App：${app}`);
+    if (isFilterActive('date')) {
+      activeFilters.push(`日期：${[...date].map(formatDateWithWeekday).join('、')}`);
+    }
+    if (isFilterActive('category')) {
+      activeFilters.push(`類型：${[...category].join('、')}`);
+    }
+    if (isFilterActive('platform')) {
+      activeFilters.push(`系統：${[...platform].join('、')}`);
+    }
+    if (isFilterActive('app')) {
+      activeFilters.push(`App：${[...app].join('、')}`);
+    }
 
     if (activeFilters.length) {
       el.filterSummary.textContent = `篩選中：${activeFilters.join(' · ')}（共 ${state.filteredRows.length} 筆）`;
@@ -445,6 +585,12 @@
     return latest;
   }
 
+  function formatSpecialPlatformLabel(iosCount, androidCount) {
+    if (iosCount > 0 && androidCount > 0) return 'iOS/Android';
+    if (iosCount > 0) return 'iOS';
+    return 'Android';
+  }
+
   function renderReport() {
     const latestDT = getLatestPostedDateTime(state.rows);
     const reportTimeStr = formatReportTime(latestDT);
@@ -452,23 +598,25 @@
     const countedRows = state.filteredRows.filter((r) => r.isIncluded);
     const lines = [
       `回報時間：${reportTimeStr}`,
-      `問題類型/iOS則數/Android則數`,
+      `問題類型/ios則數/安卓則數`,
       ``,
     ];
 
+    const selectedApps = state.filters.app;
     const appsToShow =
-      state.filters.app === 'all'
-        ? CONFIG.appOrder
-        : CONFIG.appOrder.filter((a) => a === state.filters.app);
+      selectedApps.size === 0
+        ? CONFIG.appOrder.slice()
+        : CONFIG.appOrder.filter((a) => selectedApps.has(a));
 
     // Include any unexpected app names present in filtered rows
     for (const r of countedRows) {
-      if (r.app && !appsToShow.includes(r.app) && state.filters.app === 'all') {
-        appsToShow.push(r.app);
+      if (r.app && !appsToShow.includes(r.app)) {
+        if (selectedApps.size === 0 || selectedApps.has(r.app)) {
+          appsToShow.push(r.app);
+        }
       }
     }
 
-    let totalRenderedApps = 0;
     for (const appName of appsToShow) {
       const appRows = countedRows.filter((r) => r.app === appName);
       const catMap = new Map();
@@ -501,22 +649,41 @@
         });
       }
       lines.push(``);
-      totalRenderedApps++;
     }
 
-    if (totalRenderedApps === 0) {
-      lines.push(`無`);
-      lines.push(``);
-    }
-
+    // Special comments grouped by APP + category: APP|系統|分類| ios數量/安卓數量 (no quote text)
     const specialRows = state.filteredRows.filter((r) => r.isSpecial);
     lines.push(`⚠️【特殊留言】⚠️（提及金管會、銀行局、主管機關）`);
     if (!specialRows.length) {
       lines.push(`無`);
     } else {
-      specialRows.forEach((r, i) => {
-        const cleanComment = r.comment.replace(/\s+/g, ' ').trim();
-        lines.push(`${i + 1}) ${r.app}｜${r.platform}｜${r.category}｜「${cleanComment}」`);
+      const specialMap = new Map();
+      for (const r of specialRows) {
+        const key = `${r.app}|||${r.category}`;
+        if (!specialMap.has(key)) {
+          specialMap.set(key, { app: r.app, category: r.category, ios: 0, android: 0 });
+        }
+        const entry = specialMap.get(key);
+        if (r.platform.toLowerCase() === 'ios') entry.ios++;
+        else if (r.platform.toLowerCase() === 'android') entry.android++;
+      }
+
+      const appRank = (name) => {
+        const idx = CONFIG.appOrder.indexOf(name);
+        return idx === -1 ? 999 : idx;
+      };
+
+      const sortedSpecial = [...specialMap.values()].sort((a, b) => {
+        const rDiff = appRank(a.app) - appRank(b.app);
+        if (rDiff !== 0) return rDiff;
+        const totalDiff = (b.ios + b.android) - (a.ios + a.android);
+        if (totalDiff !== 0) return totalDiff;
+        return a.category.localeCompare(b.category, 'zh-Hant');
+      });
+
+      sortedSpecial.forEach((item, i) => {
+        const platLabel = formatSpecialPlatformLabel(item.ios, item.android);
+        lines.push(`${i + 1}) ${item.app}|${platLabel}|${item.category}| ${item.ios}/${item.android}`);
       });
     }
 
@@ -557,11 +724,11 @@
     el.dashboardList.innerHTML = sorted
       .map(([cat, stats]) => {
         const pct = Math.max(8, Math.round((stats.total / maxCount) * 100));
-        const isSelected = state.filters.category === cat;
+        const isSelected = state.filters.category.has(cat);
         const iosChip = stats.ios > 0 ? `<span class="dash-plat ios">iOS ${stats.ios}</span>` : '';
         const androidChip = stats.android > 0 ? `<span class="dash-plat android">And ${stats.android}</span>` : '';
         return `
-          <div class="dash-item${isSelected ? ' active' : ''}" data-category="${escapeHtml(cat)}" role="button" tabindex="0" title="點選以篩選「${escapeHtml(cat)}」">
+          <div class="dash-item${isSelected ? ' active' : ''}" data-category="${escapeHtml(cat)}" role="button" tabindex="0" title="點選以加入／取消篩選「${escapeHtml(cat)}」">
             <span class="dash-name">${escapeHtml(cat)}</span>
             <span class="dash-count-wrap">
               ${iosChip}${androidChip}
@@ -578,8 +745,12 @@
     el.dashboardList.querySelectorAll('.dash-item').forEach((node) => {
       const toggleCat = () => {
         const cat = node.getAttribute('data-category');
-        state.filters.category = state.filters.category === cat ? 'all' : cat;
-        el.filterCategory.value = state.filters.category;
+        if (state.filters.category.has(cat)) {
+          state.filters.category.delete(cat);
+        } else {
+          state.filters.category.add(cat);
+        }
+        renderMultiSelect('category');
         applyFiltersAndRender();
       };
       node.addEventListener('click', toggleCat);
@@ -611,7 +782,6 @@
       return;
     }
 
-    // Cards view (shows ALL fields clearly on mobile)
     el.rawCards.innerHTML = rows
       .map((r) => {
         const classes = ['review-card'];
@@ -653,7 +823,6 @@
       })
       .join('');
 
-    // Full Table view (ALL spreadsheet columns)
     el.rawTableHead.innerHTML = `<tr>${state.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
     el.rawTableBody.innerHTML = rows
       .map((r) => {
@@ -742,10 +911,10 @@
     const url = URL.createObjectURL(blob);
 
     const parts = ['輿情明細'];
-    if (state.filters.date !== 'all') parts.push(state.filters.date);
-    if (state.filters.app !== 'all') parts.push(state.filters.app);
-    if (state.filters.platform !== 'all') parts.push(state.filters.platform);
-    if (state.filters.category !== 'all') parts.push(state.filters.category);
+    if (isFilterActive('date')) parts.push([...state.filters.date].join('+'));
+    if (isFilterActive('app')) parts.push([...state.filters.app].join('+'));
+    if (isFilterActive('platform')) parts.push([...state.filters.platform].join('+'));
+    if (isFilterActive('category')) parts.push([...state.filters.category].join('+'));
     if (parts.length === 1) {
       const d = new Date();
       parts.push(`${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`);
@@ -762,29 +931,43 @@
     showToast(`已匯出 ${state.filteredRows.length} 筆篩選結果`);
   }
 
-  // Event bindings
-  el.filterDate.addEventListener('change', (e) => {
-    state.filters.date = e.target.value;
-    applyFiltersAndRender();
+  // Multi-select dropdown interactions
+  Object.entries(el.ms).forEach(([key, ui]) => {
+    ui.btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setDropdownOpen(state.openDropdown === key ? null : key);
+    });
+    ui.panel.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
   });
-  el.filterCategory.addEventListener('change', (e) => {
-    state.filters.category = e.target.value;
-    applyFiltersAndRender();
+
+  document.querySelectorAll('.ms-action').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.getAttribute('data-action');
+      const key = btn.getAttribute('data-filter');
+      if (action === 'select-all') {
+        state.options[key].forEach((opt) => state.filters[key].add(opt.value));
+      } else if (action === 'clear') {
+        state.filters[key].clear();
+      }
+      renderMultiSelect(key);
+      applyFiltersAndRender();
+    });
   });
-  el.filterPlatform.addEventListener('change', (e) => {
-    state.filters.platform = e.target.value;
-    applyFiltersAndRender();
+
+  document.addEventListener('click', () => {
+    if (state.openDropdown) setDropdownOpen(null);
   });
-  el.filterApp.addEventListener('change', (e) => {
-    state.filters.app = e.target.value;
-    applyFiltersAndRender();
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.openDropdown) {
+      setDropdownOpen(null);
+    }
   });
+
   el.resetFiltersBtn.addEventListener('click', () => {
-    state.filters = { date: 'all', category: 'all', platform: 'all', app: 'all' };
-    el.filterDate.value = 'all';
-    el.filterCategory.value = 'all';
-    el.filterPlatform.value = 'all';
-    el.filterApp.value = 'all';
+    Object.keys(state.filters).forEach((k) => state.filters[k].clear());
+    renderAllMultiSelects();
     applyFiltersAndRender();
   });
 

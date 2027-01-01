@@ -42,41 +42,71 @@
     <!-- 1. 篩選器區 -->
     <section class="card filter-card" aria-label="篩選條件">
       <div class="filter-grid">
-        <label class="filter-field" for="filterDate">
+        <div class="filter-field multiselect" data-filter="date" id="msDate">
           <span class="filter-label">日期</span>
-          <select id="filterDate" class="filter-select">
-            <option value="all">全部日期</option>
-          </select>
-        </label>
+          <button type="button" class="ms-trigger" id="msDateBtn" aria-haspopup="listbox" aria-expanded="false">
+            <span class="ms-value" id="msDateVal">全部日期</span>
+            <span class="ms-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="ms-panel" id="msDatePanel" role="listbox" aria-multiselectable="true" hidden>
+            <div class="ms-panel-actions">
+              <button type="button" class="ms-action" data-action="select-all" data-filter="date">全選</button>
+              <button type="button" class="ms-action" data-action="clear" data-filter="date">清除</button>
+            </div>
+            <div class="ms-options" id="msDateOptions"></div>
+          </div>
+        </div>
 
-        <label class="filter-field" for="filterCategory">
-          <span class="filter-label">分類</span>
-          <select id="filterCategory" class="filter-select">
-            <option value="all">全部分類</option>
-          </select>
-        </label>
+        <div class="filter-field multiselect" data-filter="category" id="msCategory">
+          <span class="filter-label">類型</span>
+          <button type="button" class="ms-trigger" id="msCategoryBtn" aria-haspopup="listbox" aria-expanded="false">
+            <span class="ms-value" id="msCategoryVal">全部問題類型</span>
+            <span class="ms-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="ms-panel" id="msCategoryPanel" role="listbox" aria-multiselectable="true" hidden>
+            <div class="ms-panel-actions">
+              <button type="button" class="ms-action" data-action="select-all" data-filter="category">全選</button>
+              <button type="button" class="ms-action" data-action="clear" data-filter="category">清除</button>
+            </div>
+            <div class="ms-options" id="msCategoryOptions"></div>
+          </div>
+        </div>
 
-        <label class="filter-field" for="filterPlatform">
+        <div class="filter-field multiselect" data-filter="platform" id="msPlatform">
           <span class="filter-label">系統</span>
-          <select id="filterPlatform" class="filter-select">
-            <option value="all">All（雙平台）</option>
-            <option value="iOS">iOS</option>
-            <option value="Android">Android</option>
-          </select>
-        </label>
+          <button type="button" class="ms-trigger" id="msPlatformBtn" aria-haspopup="listbox" aria-expanded="false">
+            <span class="ms-value" id="msPlatformVal">All（雙平台）</span>
+            <span class="ms-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="ms-panel" id="msPlatformPanel" role="listbox" aria-multiselectable="true" hidden>
+            <div class="ms-panel-actions">
+              <button type="button" class="ms-action" data-action="select-all" data-filter="platform">全選</button>
+              <button type="button" class="ms-action" data-action="clear" data-filter="platform">清除</button>
+            </div>
+            <div class="ms-options" id="msPlatformOptions"></div>
+          </div>
+        </div>
 
-        <label class="filter-field" for="filterApp">
+        <div class="filter-field multiselect" data-filter="app" id="msApp">
           <span class="filter-label">App</span>
-          <select id="filterApp" class="filter-select">
-            <option value="all">全部 App</option>
-            <option value="行動銀行">行動銀行</option>
-            <option value="Richart">Richart</option>
-            <option value="Richart Life">Richart Life</option>
-          </select>
-        </label>
+          <button type="button" class="ms-trigger" id="msAppBtn" aria-haspopup="listbox" aria-expanded="false">
+            <span class="ms-value" id="msAppVal">全部 App</span>
+            <span class="ms-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="ms-panel" id="msAppPanel" role="listbox" aria-multiselectable="true" hidden>
+            <div class="ms-panel-actions">
+              <button type="button" class="ms-action" data-action="select-all" data-filter="app">全選</button>
+              <button type="button" class="ms-action" data-action="clear" data-filter="app">清除</button>
+            </div>
+            <div class="ms-options" id="msAppOptions"></div>
+          </div>
+        </div>
       </div>
       <div class="filter-meta-row" id="filterMetaRow">
-        <span id="filterSummary" class="filter-summary">顯示全部資料</span>
+        <div class="filter-meta-left">
+          <span id="filterSummary" class="filter-summary">顯示全部資料</span>
+          <span class="filter-hint">※ 無人反應之分類不列入篩選器</span>
+        </div>
         <button type="button" id="resetFiltersBtn" class="btn-reset" hidden>清除篩選</button>
       </div>
     </section>
@@ -85,7 +115,7 @@
     <section class="card report-card" aria-labelledby="reportHeading">
       <div class="section-head">
         <div class="section-title-group">
-          <h2 id="reportHeading" class="section-title">回報區</h2>
+          <h2 id="reportHeading" class="section-title">回報區<span class="section-title-sub">(問題類型/ios則數/安卓則數)</span></h2>
           <span class="section-note">時間為試算表內最新一筆留言時間</span>
         </div>
         <div class="action-group">
