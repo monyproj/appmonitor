@@ -514,34 +514,230 @@ body {
   to { transform: rotate(360deg); }
 }
 
-/* Report Card - tuned so Header + Filters + Report + partial Dashboard fit on iPhone 17 first screen */
+/* Report Card - compact height with clear scope badge */
 .report-card {
-  padding: 9px 10px 10px;
+  padding: 8px 10px 9px;
+}
+
+.report-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+
+.scope-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ios);
+  background: var(--ios-soft);
+  border: 1px solid #bfdbfe;
+  padding: 1px 7px;
+  border-radius: 999px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.scope-badge.is-all {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
 }
 
 .report-body {
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 8px 10px;
+  padding: 6px 9px;
 }
 
 .report-pre {
   margin: 0;
   font-family: var(--mono);
-  font-size: 0.78rem;
-  line-height: 1.48;
+  font-size: 0.77rem;
+  line-height: 1.38;
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 360px;
+  max-height: 260px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Dashboard Card */
+.report-footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.report-footer-text {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* Upload / Screenshot Backfill Card */
+.upload-card {
+  padding: 9px 12px;
+}
+
+.upload-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.upload-select-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 6px 0 8px;
+  min-height: 34px;
+}
+
+.upload-select {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 4px 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.upload-picker-btn {
+  cursor: pointer;
+}
+
+.upload-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.upload-thumb {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.upload-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.upload-thumb-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.upload-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
+.upload-status {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.upload-status.is-error {
+  color: var(--accent);
+}
+
+.upload-status.is-ok {
+  color: var(--success);
+}
+
+/* Dashboard Card (collapsible) */
 .dashboard-card {
-  padding: 10px 12px;
+  padding: 9px 12px;
+}
+
+.dashboard-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-family: var(--font);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-title-group {
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.dashboard-toggle-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.collapse-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  transition: transform 0.18s ease;
+}
+
+.dashboard-card.is-collapsed .collapse-caret {
+  transform: rotate(-90deg);
+}
+
+.dashboard-body {
+  margin-top: 8px;
 }
 
 .dashboard-list {
@@ -915,8 +1111,8 @@ body {
   }
 
   .report-pre {
-    font-size: 0.85rem;
-    max-height: 520px;
+    font-size: 0.84rem;
+    max-height: 340px;
   }
 
   .dashboard-list {
@@ -929,8 +1125,8 @@ body {
 /* Fine-tune first screen density for iPhone 17 (<= 430px wide) */
 @media (max-width: 430px) {
   .report-pre {
-    max-height: 330px;
-    font-size: 0.76rem;
-    line-height: 1.44;
+    max-height: 220px;
+    font-size: 0.75rem;
+    line-height: 1.36;
   }
 }
