@@ -27,7 +27,7 @@
     weekdayNames: ['日', '一', '二', '三', '四', '五', '六'],
     cacheKey: 'review_monitor_cache_v1',
     dashboardOpenKey: 'review_monitor_dashboard_open_v1',
-    screenshotUploadUrl: '', // 部署 apps-script/Code.gs 後填入 Web App URL
+    screenshotUploadUrl: 'https://script.google.com/macros/s/AKfycbyemtmWX1Rpg6weT1c_OoaZ0QhnXTi4-s_4OUhPBJzjeKNHQ-M29DGUpAJKp3lbcEE7/exec',
     maxUploadFiles: 10,
     uploadMaxDim: 1600,
     uploadJpegQuality: 0.82,
