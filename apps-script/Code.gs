@@ -18,16 +18,18 @@
  */
 
 const SHEET_CONFIG = {
+  version: '2027-01-01-v8',
   reviewsTab: '評論明細',
   categoriesTab: '輿情分類',
   specialKeywords: ['金管會', '銀行局', '主管機關'],
   defaultModel: 'gemini-2.5-flash',
+  fallbackModels: ['gemini-2.5-flash-lite', 'gemini-2.0-flash'],
   headerAliases: {
     date: ['監測日期', '日期'],
     app: ['APP', 'App', 'app'],
     platform: ['平台', '系統'],
     postedAt: ['發表時間（UTC+8）', '發表時間', '留言時間'],
-    author: ['作者'],
+    author: ['作者', '留言者', '評論者', '暱稱', '使用者'],
     rating: ['星等', '評分'],
     comment: ['留言原文', '留言內容', '評論'],
     category: ['分類判定', '分類', '問題類型'],
@@ -51,15 +53,34 @@ function doGet() {
     const reviewsSheet = ss.getSheetByName(SHEET_CONFIG.reviewsTab);
     const categoriesSheet = ss.getSheetByName(SHEET_CONFIG.categoriesTab);
     const categories = categoriesSheet ? loadAllowedCategories(ss) : [];
+
+    let reviewsRowCount = 0;
+    let reviewsHeaders = [];
+    let matchedCols = {};
+    if (reviewsSheet) {
+      reviewsRowCount = Math.max(0, reviewsSheet.getLastRow() - 1);
+      const lastCol = reviewsSheet.getLastColumn();
+      if (lastCol > 0) {
+        reviewsHeaders = reviewsSheet.getRange(1, 1, 1, lastCol).getValues()[0].map((h) => String(h || '').trim());
+        Object.keys(SHEET_CONFIG.headerAliases).forEach((key) => {
+          matchedCols[key] = findHeaderIndex(reviewsHeaders, SHEET_CONFIG.headerAliases[key]);
+        });
+      }
+    }
+
     return jsonResponse({
       ok: true,
+      version: SHEET_CONFIG.version,
       hasApiKey,
       reviewsTabFound: Boolean(reviewsSheet),
+      reviewsRowCount,
+      reviewsHeaders,
+      matchedCols,
       categoriesTabFound: Boolean(categoriesSheet),
       categoriesCount: categories.length,
     });
   } catch (err) {
-    return jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+    return jsonResponse({ ok: false, version: SHEET_CONFIG.version, error: String(err && err.message ? err.message : err) });
   }
 }
 
@@ -140,12 +161,6 @@ function loadAllowedCategories(ss) {
 }
 
 function callGeminiVision({ apiKey, model, mimeType, imageBase64, categories, appName, platform }) {
-  const url =
-    'https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(model) +
-    ':generateContent?key=' +
-    encodeURIComponent(apiKey);
-
   const now = new Date();
   const todayKey = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM-dd');
   const weekdayMap = ['日', '一', '二', '三', '四', '五', '六'];
@@ -198,32 +213,57 @@ function callGeminiVision({ apiKey, model, mimeType, imageBase64, categories, ap
     },
   };
 
-  const resp = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(body),
-    muteHttpExceptions: true,
-  });
+  const candidates = [model].concat(
+    (SHEET_CONFIG.fallbackModels || []).filter((m) => m && m !== model)
+  );
+  let lastErrText = '';
+  let lastCode = 0;
 
-  const code = resp.getResponseCode();
-  const text = resp.getContentText();
-  if (code < 200 || code >= 300) {
-    throw new Error('Gemini API 錯誤 HTTP ' + code + '：' + text.slice(0, 200));
+  for (let i = 0; i < candidates.length; i++) {
+    const activeModel = candidates[i];
+    const url =
+      'https://generativelanguage.googleapis.com/v1beta/models/' +
+      encodeURIComponent(activeModel) +
+      ':generateContent?key=' +
+      encodeURIComponent(apiKey);
+
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true,
+    });
+
+    const code = resp.getResponseCode();
+    const text = resp.getContentText();
+    if (code >= 200 && code < 300) {
+      const parsed = JSON.parse(text);
+      const candidateText =
+        parsed &&
+        parsed.candidates &&
+        parsed.candidates[0] &&
+        parsed.candidates[0].content &&
+        parsed.candidates[0].content.parts &&
+        parsed.candidates[0].content.parts[0] &&
+        parsed.candidates[0].content.parts[0].text;
+
+      if (!candidateText) return [];
+      const items = JSON.parse(candidateText);
+      return Array.isArray(items) ? items : [];
+    }
+
+    lastCode = code;
+    lastErrText = text.slice(0, 200);
+    // Only retry/fallback on temporary overload (503) or quota limit (429) or missing model (404)
+    if (code !== 503 && code !== 429 && code !== 404) {
+      break;
+    }
+    if (i < candidates.length - 1) {
+      Utilities.sleep(800);
+    }
   }
 
-  const parsed = JSON.parse(text);
-  const candidateText =
-    parsed &&
-    parsed.candidates &&
-    parsed.candidates[0] &&
-    parsed.candidates[0].content &&
-    parsed.candidates[0].content.parts &&
-    parsed.candidates[0].content.parts[0] &&
-    parsed.candidates[0].content.parts[0].text;
-
-  if (!candidateText) return [];
-  const items = JSON.parse(candidateText);
-  return Array.isArray(items) ? items : [];
+  throw new Error('Gemini API 錯誤 HTTP ' + lastCode + '：' + lastErrText);
 }
 
 function appendUniqueReviews(ss, items, appName, platform, categories) {
@@ -341,10 +381,21 @@ function findHeaderIndex(headers, candidates) {
   return -1;
 }
 
+function normalizePlatform(s) {
+  const v = String(s || '').toLowerCase().trim();
+  if (v.indexOf('ios') !== -1 || v.indexOf('apple') !== -1 || v.indexOf('app store') !== -1 || v.indexOf('appstore') !== -1) {
+    return 'ios';
+  }
+  if (v.indexOf('android') !== -1 || v.indexOf('google') !== -1 || v.indexOf('play') !== -1 || v.indexOf('安卓') !== -1) {
+    return 'android';
+  }
+  return v.replace(/\s+/g, '');
+}
+
 function normalizeDedupeText(s) {
   return String(s || '')
     .toLowerCase()
-    .replace(/[\s\u3000.,!?，。！？、:：;；—–\-"'「」『』（）()]+/g, '');
+    .replace(/[\s\u3000.,!?，。！？、:：;；—–\-…·\/／|｜"'「」『』（）()【】\[\]]+/g, '');
 }
 
 function buildDedupeKey(app, platform, author, comment) {
@@ -352,7 +403,7 @@ function buildDedupeKey(app, platform, author, comment) {
   if (!c) return '';
   return [
     normalizeDedupeText(app),
-    normalizeDedupeText(platform),
+    normalizePlatform(platform),
     normalizeDedupeText(author),
     c,
   ].join('|');
@@ -361,7 +412,7 @@ function buildDedupeKey(app, platform, author, comment) {
 function buildReviewEntry(app, platform, author, comment) {
   return {
     app: normalizeDedupeText(app),
-    platform: normalizeDedupeText(platform),
+    platform: normalizePlatform(platform),
     author: normalizeDedupeText(author),
     commentNorm: normalizeDedupeText(comment),
   };
@@ -374,22 +425,34 @@ function isDuplicateReview(candidate, existingEntries) {
     if (ex.platform && candidate.platform && ex.platform !== candidate.platform) {
       continue;
     }
+
     const sameAuthor =
       Boolean(candidate.author) &&
       Boolean(ex.author) &&
       ex.author === candidate.author &&
       candidate.author !== '匿名';
-    if (!sameAuthor) continue;
 
-    // 1. Exact normalized match
-    if (ex.commentNorm === candidate.commentNorm) return true;
+    // Tier 1: Exact normalized comment match (same platform + same author, or >= 6 chars even if author OCR differed)
+    if (ex.commentNorm === candidate.commentNorm && (sameAuthor || candidate.commentNorm.length >= 6)) {
+      return true;
+    }
 
-    // 2. Containment match (catches title+body vs body-only differences & wrong App selection)
     const minLen = Math.min(ex.commentNorm.length, candidate.commentNorm.length);
-    if (minLen >= 10) {
+
+    // Tier 2: Same author + shorter prefix containment (catches title+body vs body-only & wrong App)
+    if (sameAuthor && minLen >= 10) {
       const exPrefix = ex.commentNorm.slice(0, Math.min(14, ex.commentNorm.length));
       const candPrefix = candidate.commentNorm.slice(0, Math.min(14, candidate.commentNorm.length));
       if (candidate.commentNorm.indexOf(exPrefix) !== -1 || ex.commentNorm.indexOf(candPrefix) !== -1) {
+        return true;
+      }
+    }
+
+    // Tier 3: Strong comment overlap (>= 16 chars) even if author is missing/emoji-mismatched/OCR-typo'd
+    if (minLen >= 16) {
+      const exMid = ex.commentNorm.slice(0, 16);
+      const candMid = candidate.commentNorm.slice(0, 16);
+      if (candidate.commentNorm.indexOf(exMid) !== -1 || ex.commentNorm.indexOf(candMid) !== -1) {
         return true;
       }
     }
