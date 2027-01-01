@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b91c1c'/%3E%3Cpath d='M8 21V15M16 21V10M24 21V13' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <title>雙平台監控｜新新併輿情監測</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header / 主標 -->
+    <header class="app-header">
+      <div class="header-left">
+        <h1 class="app-title">雙平台監控</h1>
+        <span class="sync-badge" id="syncStatus" title="資料來源：新新併輿情監測 / 評論明細">載入中…</span>
+      </div>
+      <div class="header-right">
+        <a
+          class="sheet-link"
+          href="https://docs.google.com/spreadsheets/d/1sZslS9WHRnNcm5kOkH54eYqVjM9gPbUx33UPV-0RSr4/edit?usp=sharing"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="開啟 Google 試算表"
+        >
+          試算表 ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Error Banner (hidden by default) -->
+    <div id="errorBanner" class="error-banner" role="alert" hidden>
+      <span id="errorText"></span>
+      <button type="button" id="errorRetryBtn" class="btn-inline">重試</button>
+    </div>
+
+    <!-- 1. 篩選器區 -->
+    <section class="card filter-card" aria-label="篩選條件">
+      <div class="filter-grid">
+        <label class="filter-field" for="filterDate">
+          <span class="filter-label">日期</span>
+          <select id="filterDate" class="filter-select">
+            <option value="all">全部日期</option>
+          </select>
+        </label>
+
+        <label class="filter-field" for="filterCategory">
+          <span class="filter-label">分類</span>
+          <select id="filterCategory" class="filter-select">
+            <option value="all">全部分類</option>
+          </select>
+        </label>
+
+        <label class="filter-field" for="filterPlatform">
+          <span class="filter-label">系統</span>
+          <select id="filterPlatform" class="filter-select">
+            <option value="all">All（雙平台）</option>
+            <option value="iOS">iOS</option>
+            <option value="Android">Android</option>
+          </select>
+        </label>
+
+        <label class="filter-field" for="filterApp">
+          <span class="filter-label">App</span>
+          <select id="filterApp" class="filter-select">
+            <option value="all">全部 App</option>
+            <option value="行動銀行">行動銀行</option>
+            <option value="Richart">Richart</option>
+            <option value="Richart Life">Richart Life</option>
+          </select>
+        </label>
+      </div>
+      <div class="filter-meta-row" id="filterMetaRow">
+        <span id="filterSummary" class="filter-summary">顯示全部資料</span>
+        <button type="button" id="resetFiltersBtn" class="btn-reset" hidden>清除篩選</button>
+      </div>
+    </section>
+
+    <!-- 2. 回報區（已與 Dashboard 對調，確保出現在手機第一屏） -->
+    <section class="card report-card" aria-labelledby="reportHeading">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2 id="reportHeading" class="section-title">回報區</h2>
+          <span class="section-note">時間為試算表內最新一筆留言時間</span>
+        </div>
+        <div class="action-group">
+          <button type="button" id="refreshBtn" class="btn btn-secondary" aria-label="重新整理抓取 Google Sheet 最新資料">
+            <svg class="btn-icon" id="refreshIcon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            <span>重新整理</span>
+          </button>
+          <button type="button" id="copyBtn" class="btn btn-primary" aria-label="複製回報文字">
+            <svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span id="copyBtnLabel">複製</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="report-body">
+        <pre id="reportText" class="report-pre" tabindex="0">正在讀取 Google Sheet 資料…</pre>
+      </div>
+    </section>
+
+    <!-- 3. Dashboard 區（只顯示有資料的內容：某個分類，幾則） -->
+    <section class="card dashboard-card" aria-labelledby="dashboardHeading">
+      <div class="section-head compact-head">
+        <div class="section-title-group">
+          <h2 id="dashboardHeading" class="section-title">Dashboard</h2>
+          <span class="kpi-inline" id="dashboardKpi">列入統計 — 則</span>
+        </div>
+        <span class="muted-chip" id="dashboardMeta">僅顯示有資料分類</span>
+      </div>
+      <div id="dashboardList" class="dashboard-list">
+        <p class="empty-state">資料載入中…</p>
+      </div>
+    </section>
+
+    <!-- 4. Raw Data 區（顯示試算表所有欄位 + 匯出篩選後資料） -->
+    <section class="card rawdata-card" aria-labelledby="rawdataHeading">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2 id="rawdataHeading" class="section-title">Raw Data</h2>
+          <span class="kpi-inline" id="rawdataCount">— 筆</span>
+        </div>
+        <div class="action-group">
+          <div class="view-toggle" role="group" aria-label="檢視模式">
+            <button type="button" id="viewCardBtn" class="toggle-btn active" aria-pressed="true">卡片</button>
+            <button type="button" id="viewTableBtn" class="toggle-btn" aria-pressed="false">表格</button>
+          </div>
+          <button type="button" id="exportBtn" class="btn btn-secondary">
+            <svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>匯出</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Card List -->
+      <div id="rawCards" class="raw-cards"></div>
+
+      <!-- Full Table (all columns) -->
+      <div id="rawTableWrap" class="table-wrap" hidden>
+        <table class="raw-table" id="rawTable">
+          <thead id="rawTableHead"></thead>
+          <tbody id="rawTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. 注意事項區 -->
+    <section class="card notice-card" aria-labelledby="noticeHeading">
+      <h2 id="noticeHeading" class="notice-title">注意事項</h2>
+      <p class="notice-text">ios資料有遞延問題，請依實際回報人告知為準</p>
+    </section>
+
+    <footer class="app-footer">
+      <span>資料來源：新新併輿情監測（評論明細）</span>
+      <span id="lastFetchedAt">—</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="./app.js"></script>
+</body>
+</html>
