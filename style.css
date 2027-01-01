@@ -514,30 +514,47 @@ body {
   to { transform: rotate(360deg); }
 }
 
-/* Report Card - compact height with clear scope badge */
+/* Report Card - compact height with clean two-row header (no overlap on mobile) */
 .report-card {
   padding: 8px 10px 9px;
 }
 
-.report-title-row {
+.report-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.report-head-top {
+  display: flex;
   align-items: center;
-  gap: 4px 7px;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.report-head-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
 }
 
 .scope-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.7rem;
+  max-width: 100%;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--ios);
   background: var(--ios-soft);
   border: 1px solid #bfdbfe;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   line-height: 1.35;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .scope-badge.is-all {
@@ -570,16 +587,23 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
   margin-top: 7px;
-  padding-top: 6px;
+  padding-top: 7px;
   border-top: 1px dashed var(--border);
 }
 
 .report-footer-text {
-  font-size: 0.74rem;
+  font-size: 0.73rem;
+  line-height: 1.35;
   color: var(--text-muted);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.report-footer-note .sheet-link {
+  flex-shrink: 0;
 }
 
 /* Upload / Screenshot Backfill Card */
@@ -667,16 +691,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
   margin-top: 8px;
 }
 
 .upload-status {
   font-size: 0.72rem;
+  line-height: 1.35;
   color: var(--text-muted);
   min-width: 0;
-  flex: 1 1 200px;
+  flex: 1 1 auto;
+  word-break: break-word;
 }
 
 .upload-status.is-error {
