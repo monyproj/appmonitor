@@ -244,15 +244,17 @@ function appendUniqueReviews(ss, items, appName, platform, categories) {
   });
 
   const existingKeys = {};
+  const existingEntries = [];
   for (let i = 1; i < data.length; i++) {
     const r = data[i];
-    const key = buildDedupeKey(
-      col.app >= 0 ? r[col.app] : '',
-      col.platform >= 0 ? r[col.platform] : '',
-      col.author >= 0 ? r[col.author] : '',
-      col.comment >= 0 ? r[col.comment] : ''
-    );
+    const rowApp = col.app >= 0 ? r[col.app] : '';
+    const rowPlatform = col.platform >= 0 ? r[col.platform] : '';
+    const rowAuthor = col.author >= 0 ? r[col.author] : '';
+    const rowComment = col.comment >= 0 ? r[col.comment] : '';
+    const key = buildDedupeKey(rowApp, rowPlatform, rowAuthor, rowComment);
     if (key) existingKeys[key] = true;
+    const entry = buildReviewEntry(rowApp, rowPlatform, rowAuthor, rowComment);
+    if (entry.commentNorm) existingEntries.push(entry);
   }
 
   const todayKey = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
@@ -267,7 +269,8 @@ function appendUniqueReviews(ss, items, appName, platform, categories) {
 
     const author = String(item.author || '').trim();
     const dedupeKey = buildDedupeKey(appName, platform, author, comment);
-    if (existingKeys[dedupeKey]) {
+    const candidate = buildReviewEntry(appName, platform, author, comment);
+    if (existingKeys[dedupeKey] || isDuplicateReview(candidate, existingEntries)) {
       skipped++;
       continue;
     }
@@ -304,6 +307,7 @@ function appendUniqueReviews(ss, items, appName, platform, categories) {
 
     sheet.appendRow(row);
     existingKeys[dedupeKey] = true;
+    existingEntries.push(candidate);
     added++;
   }
 
@@ -322,14 +326,60 @@ function findHeaderIndex(headers, candidates) {
   return -1;
 }
 
+function normalizeDedupeText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\s\u3000.,!?，。！？、:：;；—–\-"'「」『』（）()]+/g, '');
+}
+
 function buildDedupeKey(app, platform, author, comment) {
-  const norm = (s) =>
-    String(s || '')
-      .toLowerCase()
-      .replace(/[\s\u3000.,!?，。！？、:：;；—–\-"'「」『』（）()]+/g, '');
-  const c = norm(comment).slice(0, 15);
+  const c = normalizeDedupeText(comment).slice(0, 15);
   if (!c) return '';
-  return [norm(app), norm(platform), norm(author), c].join('|');
+  return [
+    normalizeDedupeText(app),
+    normalizeDedupeText(platform),
+    normalizeDedupeText(author),
+    c,
+  ].join('|');
+}
+
+function buildReviewEntry(app, platform, author, comment) {
+  return {
+    app: normalizeDedupeText(app),
+    platform: normalizeDedupeText(platform),
+    author: normalizeDedupeText(author),
+    commentNorm: normalizeDedupeText(comment),
+  };
+}
+
+function isDuplicateReview(candidate, existingEntries) {
+  if (!candidate.commentNorm) return false;
+  for (let i = 0; i < existingEntries.length; i++) {
+    const ex = existingEntries[i];
+    if (ex.platform && candidate.platform && ex.platform !== candidate.platform) {
+      continue;
+    }
+    const sameAuthor =
+      Boolean(candidate.author) &&
+      Boolean(ex.author) &&
+      ex.author === candidate.author &&
+      candidate.author !== '匿名';
+    if (!sameAuthor) continue;
+
+    // 1. Exact normalized match
+    if (ex.commentNorm === candidate.commentNorm) return true;
+
+    // 2. Containment match (catches title+body vs body-only differences & wrong App selection)
+    const minLen = Math.min(ex.commentNorm.length, candidate.commentNorm.length);
+    if (minLen >= 10) {
+      const exPrefix = ex.commentNorm.slice(0, Math.min(14, ex.commentNorm.length));
+      const candPrefix = candidate.commentNorm.slice(0, Math.min(14, candidate.commentNorm.length));
+      if (candidate.commentNorm.indexOf(exPrefix) !== -1 || ex.commentNorm.indexOf(candPrefix) !== -1) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function jsonResponse(obj) {
