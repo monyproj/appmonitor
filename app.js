@@ -27,6 +27,7 @@
     weekdayNames: ['日', '一', '二', '三', '四', '五', '六'],
     cacheKey: 'review_monitor_cache_v1',
     dashboardOpenKey: 'review_monitor_dashboard_open_v1',
+    monitorStartDate: '2026-12-28',
     screenshotUploadUrl: 'https://script.google.com/macros/s/AKfycbyemtmWX1Rpg6weT1c_OoaZ0QhnXTi4-s_4OUhPBJzjeKNHQ-M29DGUpAJKp3lbcEE7/exec',
     maxUploadFiles: 10,
     uploadMaxDim: 1600,
@@ -558,11 +559,32 @@
     }
   }
 
+  function generateDateKeysInclusive(startKey, endKey) {
+    const sm = String(startKey || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const em = String(endKey || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!sm || !em) return [];
+    let cur = Date.UTC(Number(sm[1]), Number(sm[2]) - 1, Number(sm[3]));
+    const end = Date.UTC(Number(em[1]), Number(em[2]) - 1, Number(em[3]));
+    const dayMs = 24 * 60 * 60 * 1000;
+    const result = [];
+    while (cur <= end) {
+      const dt = new Date(cur);
+      result.push(
+        `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
+      );
+      cur += dayMs;
+    }
+    return result;
+  }
+
   function populateFilterOptions() {
-    // 1. Dates (descending, with weekday label; always include today in Asia/Taipei)
+    // 1. Dates (descending, with weekday label; include all days from monitorStartDate through today in Asia/Taipei)
     const todayKey = getTodayTaipeiDateKey();
     const dateSet = new Set(state.rows.map((r) => r.dateKey).filter(Boolean));
     dateSet.add(todayKey);
+    for (const d of generateDateKeysInclusive(CONFIG.monitorStartDate, todayKey)) {
+      dateSet.add(d);
+    }
     const dates = [...dateSet].sort().reverse();
     state.options.date = dates.map((d) => ({
       value: d,
